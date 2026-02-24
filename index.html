@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>SEEP 2026 PRO Dashboard</title>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
+import { getDatabase, ref, push, onValue } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
+
+/* ========= MASUKKAN CONFIG FIREBASE ========= */
+const firebaseConfig = {
+apiKey: "ISI_API_KEY",
+authDomain: "ISI_AUTH_DOMAIN",
+databaseURL: "ISI_DATABASE_URL",
+projectId: "ISI_PROJECT_ID",
+storageBucket: "ISI_STORAGE",
+messagingSenderId: "ISI_SENDER_ID",
+appId: "ISI_APP_ID"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+/* ========= LOGIN ========= */
+window.login=function(){
+let id=document.getElementById("id").value;
+let pass=document.getElementById("pass").value;
+
+if(id==="Admin" && pass==="SEEP2026"){
+document.getElementById("role").innerText="ADMIN DASHBOARD";
+showPortal();
+}
+else if(id==="Guru" && pass==="SEEP2026"){
+document.getElementById("role").innerText="GURU DASHBOARD";
+showPortal();
+}
+else{
+alert("Login gagal!");
+}
+}
+
+function showPortal(){
+document.getElementById("loginPage").style.display="none";
+document.getElementById("portal").style.display="block";
+}
+
+/* ========= SIMPAN KEHADIRAN ========= */
+window.simpan=function(){
+push(ref(db,"kehadiran"),{
+nama:nama.value,
+guru:guru.value,
+kelas:kelas.value,
+sesi:sesi.value,
+status:status.value,
+tarikh:new Date().toLocaleDateString()
+});
+alert("Rekod disimpan!");
+}
+
+/* ========= PAPAR DASHBOARD ========= */
+window.dashboard=function(){
+
+onValue(ref(db,"kehadiran"),(snapshot)=>{
+let data=snapshot.val();
+let hadir=0,sebab=0,tanpa=0,total=0;
+let kelasStat={};
+let ponteng={};
+
+for(let id in data){
+let r=data[id];
+total++;
+
+if(r.status==="Hadir") hadir++;
+if(r.status==="Tidak Hadir Bersebab") sebab++;
+if(r.status==="Tidak Hadir Tanpa Sebab"){
+tanpa++;
+ponteng[r.nama]=(ponteng[r.nama]||0)+1;
+}
+
+if(!kelasStat[r.kelas])
+kelasStat[r.kelas]={hadir:0,total:0};
+
+if(r.status==="Hadir")
+kelasStat[r.kelas].hadir++;
+
+kelasStat[r.kelas].total++;
+}
+
+/* ========= STATISTIK ========= */
+let peratus=((hadir/total)*100).toFixed(1);
+statistik.innerHTML=`
+Jumlah Rekod: ${total}<br>
+Hadir: ${hadir}<br>
+Tidak Hadir Bersebab: ${sebab}<br>
+Tidak Hadir Tanpa Sebab: ${tanpa}<br>
+Peratus Sekolah: ${peratus}%`;
+
+/* ========= RANKING ========= */
+let ranking=Object.entries(kelasStat)
+.map(([k,v])=>({
+kelas:k,
+peratus:(v.hadir/v.total)*100
+}))
+.sort((a,b)=>b.peratus-a.peratus);
+
+rankingDiv.innerHTML="<h3>Ranking Kehadiran Kelas</h3>";
+ranking.forEach((r,i)=>{
+rankingDiv.innerHTML+=`${i+1}. ${r.kelas} - ${r.peratus.toFixed(1)}%<br>`;
+});
+
+/* ========= PONTENG TEGAR ========= */
+amaran.innerHTML="<h3>Amaran Ponteng Tegar (>3 Kali)</h3>";
+for(let nama in ponteng){
+if(ponteng[nama]>=3){
+amaran.innerHTML+=`${nama} - ${ponteng[nama]} kali<br>`;
+}
+}
+
+/* ========= GRAF ========= */
+new Chart(chart,{
+type:"bar",
+data:{
+labels:["Hadir","Bersebab","Tanpa Sebab"],
+datasets:[{
+label:"Analisis Sekolah",
+data:[hadir,sebab,tanpa],
+backgroundColor:["green","orange","red"]
+}]
+}
+});
+
+});
+}
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body{font-family:Segoe UI;margin:0;background:#f4f6f9;}
+header{background:#1e3c72;color:white;padding:20px;text-align:center;}
+.container{width:95%;max-width:1200px;margin:20px auto;}
+.card{background:white;padding:20px;margin:10px 0;border-radius:8px;box-shadow:0 3px 10px rgba(0,0,0,0.1);}
+button{padding:8px 15px;background:#1e3c72;color:white;border:none;}
+</style>
+</head>
+
+<body>
+
+<header>
+SMK SELIRIK, KAPIT<br>
+SEEP 2026 PRO DASHBOARD
+</header>
+
+<div class="container" id="loginPage">
+<h3>Login Sistem</h3>
+<input id="id" placeholder="ID"><br><br>
+<input type="password" id="pass" placeholder="Katalaluan"><br><br>
+<button onclick="login()">Log Masuk</button>
+</div>
+
+<div class="container" id="portal" style="display:none;">
+
+<h2 id="role"></h2>
+
+<div class="card">
+<h3>Isi Kehadiran</h3>
+<input id="nama" placeholder="Nama Pelajar"><br><br>
+<input id="guru" placeholder="Nama Guru"><br><br>
+<input id="kelas" placeholder="Kelas"><br><br>
+<input id="sesi" placeholder="Sesi"><br><br>
+<select id="status">
+<option>Hadir</option>
+<option>Tidak Hadir Bersebab</option>
+<option>Tidak Hadir Tanpa Sebab</option>
+</select><br><br>
+<button onclick="simpan()">Simpan</button>
+<button onclick="dashboard()">Refresh Dashboard</button>
+</div>
+
+<div class="card" id="statistik"></div>
+<div class="card" id="rankingDiv"></div>
+<div class="card" id="amaran"></div>
+<div class="card">
+<canvas id="chart"></canvas>
+</div>
+
+</div>
+
+<footer style="text-align:center;padding:20px;">
+Hakcipta NDJE@Selirik, Kapit 2026
+</footer>
+
+</body>
+</html>
